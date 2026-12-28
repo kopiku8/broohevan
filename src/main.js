@@ -25,7 +25,7 @@ function loadProfile() {
     if (raw) return JSON.parse(raw);
   } catch {}
   return {
-    name: 'Alex',
+    name: 'Qayla',
     role: 'Citizen',
     roleColor: '#2563eb',
     shirtColor: '#2563eb',
@@ -388,12 +388,48 @@ hud = createHUD(document.getElementById('ui-root'), {
     hud.toast('House removed');
   },
   onSpawnVehicle: (typeId, color) => {
-    const ahead = new THREE.Vector3(0, 0, 4.4);
-    ahead.applyAxisAngle(new THREE.Vector3(0, 1, 0), controller.getYaw());
-    const sx = controller.pos.x + ahead.x;
-    const sz = controller.pos.z + ahead.z;
-    const spawnCol = colliders.resolveCircle(sx, 0.1, sz, 1.5, 1.8);
-    vehicleSystem.spawnVehicle(typeId, color, { x: spawnCol.x, z: spawnCol.z }, controller.getYaw());
+    let spawnX;
+    let spawnZ;
+    let spawnYaw = controller.getYaw();
+    if (plotManager.isPlayerNearOrInsideHouse(controller.pos)) {
+      const drive = plotManager.getHouseDrivewayPos();
+      if (drive) {
+        spawnX = drive.x;
+        spawnZ = drive.z;
+        spawnYaw = drive.yaw;
+      }
+    }
+    if (spawnX === undefined) {
+      const dist = 4.6;
+      const baseYaw = controller.getYaw();
+      const offsets = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
+      let picked = null;
+      for (const off of offsets) {
+        const candX = controller.pos.x + Math.sin(baseYaw + off) * dist;
+        const candZ = controller.pos.z + Math.cos(baseYaw + off) * dist;
+        const check = colliders.resolveCircle(candX, 0.1, candZ, 2.0, 1.9, ['bench']);
+        if (!check.hit) {
+          picked = { x: candX, z: candZ };
+          break;
+        }
+      }
+      if (picked) {
+        spawnX = picked.x;
+        spawnZ = picked.z;
+      } else {
+        const fallback = colliders.resolveCircle(
+          controller.pos.x + Math.sin(baseYaw) * dist,
+          0.1,
+          controller.pos.z + Math.cos(baseYaw) * dist,
+          2.2,
+          1.9,
+          ['bench']
+        );
+        spawnX = fallback.x;
+        spawnZ = fallback.z;
+      }
+    }
+    vehicleSystem.spawnVehicle(typeId, color, { x: spawnX, z: spawnZ }, spawnYaw);
     if (isNight) vehicleSystem.toggleHeadlights(true);
     hud.toast(`Spawned ${vehicleSystem.getState().name} — press F to drive`);
   },
@@ -417,6 +453,19 @@ hud = createHUD(document.getElementById('ui-root'), {
     useItem(id);
   },
   onInteract: () => triggerInteract(),
+  onTouchAnalog: (x, y) => {
+    input.analogX = x;
+    input.analogY = y;
+  },
+  onTouchJump: (down) => {
+    input.touchJump = down;
+  },
+  onTouchBrake: (down) => {
+    input.touchBrake = down;
+  },
+  onTouchRun: (active) => {
+    input.touchRun = active;
+  },
 });
 
 // Sync initial HUD state

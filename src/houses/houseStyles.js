@@ -295,6 +295,8 @@ export function spawnHouseInstance(opts) {
 
     addWindow(group, 3.6, 2.3, 0.2, -3.9, 1.85, 4.86, windowGlows);
     addWindow(group, 3.6, 2.3, 0.2, 3.9, 1.85, 4.86, windowGlows);
+    addWindow(group, 0.2, 2.1, 4.2, -6.66, 1.85, -0.6, windowGlows);
+    addWindow(group, 0.2, 2.1, 4.2, 6.66, 1.85, -0.6, windowGlows);
 
     // Second Floor Slab (with opening along right side for staircase X: 3.4..6.2, Z: -4.2..1.6)
     const slabLeft = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.34, D), floorMat);
@@ -339,6 +341,10 @@ export function spawnHouseInstance(opts) {
     addWall(group, 3.8, H2 - 2.6, 0.34, 0, H1 + 2.6 + (H2 - 2.6) / 2, 4.7, wallMat, cList);
     addWindow(group, 3.4, 2.0, 0.2, -4.1, H1 + 1.8, 4.86, windowGlows);
     addWindow(group, 3.4, 2.0, 0.2, 4.1, H1 + 1.8, 4.86, windowGlows);
+    addWindow(group, 0.2, 1.9, 4.2, -6.66, H1 + 1.8, -0.6, windowGlows);
+    addWindow(group, 0.2, 1.9, 4.2, 6.66, H1 + 1.8, -0.6, windowGlows);
+    addWindow(group, 3.6, 1.9, 0.2, -3.4, H1 + 1.8, -6.06, windowGlows);
+    addWindow(group, 3.6, 1.9, 0.2, 3.4, H1 + 1.8, -6.06, windowGlows);
 
     // Front Balcony Deck + Glass Railing
     const balcony = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.28, 2.4), trimMat);
@@ -430,7 +436,7 @@ export function spawnHouseInstance(opts) {
     group.updateMatrixWorld(true);
     const inv = group.matrixWorld.clone().invert();
     local.applyMatrix4(inv);
-    return Math.abs(local.x) < 9.0 && Math.abs(local.z) < 9.2;
+    return Math.abs(local.x) < 9.5 && local.z > -9.2 && local.z < 12.2;
   }
 
   function update(dt) {

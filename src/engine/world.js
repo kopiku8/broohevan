@@ -72,7 +72,14 @@ export function createWorld(scene, colliders) {
   scene.add(stars);
 
   // --- Fluffy Low-Poly Clouds ---
-  const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0.0, flatShading: true });
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    emissive: '#e6f2ff',
+    emissiveIntensity: 0.42,
+    roughness: 0.95,
+    metalness: 0.0,
+    flatShading: true,
+  });
   for (let i = 0; i < 16; i++) {
     const cg = new THREE.Group();
     const puffs = 3 + (i % 3);
@@ -106,7 +113,8 @@ export function createWorld(scene, colliders) {
   sunLight.shadow.camera.right = sBound;
   sunLight.shadow.camera.top = sBound;
   sunLight.shadow.camera.bottom = -sBound;
-  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.bias = -0.00025;
+  sunLight.shadow.normalBias = 0.05;
   scene.add(sunLight);
 
   const moonLight = new THREE.DirectionalLight('#93c5fd', 0.0);
@@ -391,6 +399,7 @@ export function createWorld(scene, colliders) {
     hemiLight.color.set('#64748b').lerp(new THREE.Color('#d6eeff'), dayFactor);
 
     starMat.opacity = THREE.MathUtils.smoothstep(nightFactor, 0.35, 0.85) * 0.92;
+    cloudMat.emissiveIntensity = THREE.MathUtils.lerp(0.06, 0.48, dayFactor);
 
     const lampOn = nightFactor > 0.38;
     const lampIntensity = lampOn ? THREE.MathUtils.smoothstep(nightFactor, 0.35, 0.85) : 0;

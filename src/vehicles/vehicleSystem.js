@@ -117,7 +117,11 @@ export function createVehicleSystem({ scene, colliders, interactables, onVehicle
       if (input.backward) throttle -= 1;
       if (input.left) steerInput += 1;
       if (input.right) steerInput -= 1;
-      braking = !!input.brake;
+      if (input.analogY) throttle += input.analogY;
+      if (input.analogX) steerInput -= input.analogX;
+      throttle = THREE.MathUtils.clamp(throttle, -1, 1);
+      steerInput = THREE.MathUtils.clamp(steerInput, -1, 1);
+      braking = !!(input.brake || input.touchBrake);
     }
 
     // Smooth steering angle
@@ -128,14 +132,14 @@ export function createVehicleSystem({ scene, colliders, interactables, onVehicle
       const sign = Math.sign(active.speed);
       active.speed -= sign * def.brakeForce * dt;
       if (Math.sign(active.speed) !== sign) active.speed = 0;
-    } else if (throttle > 0) {
-      active.speed += def.accel * dt;
-    } else if (throttle < 0) {
+    } else if (throttle > 0.08) {
+      active.speed += def.accel * throttle * dt;
+    } else if (throttle < -0.08) {
       if (active.speed > 1.0) {
-        active.speed -= def.brakeForce * 0.9 * dt;
+        active.speed -= def.brakeForce * 0.9 * Math.abs(throttle) * dt;
         braking = true;
       } else {
-        active.speed -= def.accel * 0.65 * dt;
+        active.speed += def.accel * 0.65 * throttle * dt;
       }
     } else {
       // Natural rolling friction

@@ -17,20 +17,25 @@ export function addWall(parent, w, h, d, x, y, z, mat, colliderList, opts = {}) 
 
 export function addWindow(parent, w, h, d, x, y, z, glowRegistry = null) {
   const mat = new THREE.MeshStandardMaterial({
-    color: '#bae6fd',
+    color: '#7dd3fc',
     emissive: '#fde68a',
     emissiveIntensity: 0.06,
     roughness: 0.12,
-    metalness: 0.35,
+    metalness: 0.42,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.8,
   });
-  mat.userData = { baseEmissive: 0.06, nightBoost: 0.58 };
+  mat.userData = { baseEmissive: 0.06, nightBoost: 0.65 };
   if (glowRegistry) glowRegistry.push(mat);
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  m.position.set(x, y, z);
-  parent.add(m);
-  return m;
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5, metalness: 0.25 });
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(w + (w < d ? 0 : 0.18), h + 0.18, d + (d < w ? 0 : 0.18)), frameMat);
+  g.add(frame);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(w + (w < d ? 0.04 : 0), h, d + (d < w ? 0.04 : 0)), mat);
+  g.add(glass);
+  parent.add(g);
+  return g;
 }
 
 export function addSign(parent, text, w, h, x, y, z, rotY, opts = {}) {

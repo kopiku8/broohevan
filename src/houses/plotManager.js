@@ -180,9 +180,18 @@ export function createPlotManager({ scene, colliders, interactables, windowGlows
     if (!myPlotId) return null;
     const plot = plots.find((p) => p.id === myPlotId);
     if (!plot) return null;
-    const front = new THREE.Vector3(0, 0.3, 8.8);
+    const front = new THREE.Vector3(0, 0.3, 11.4);
     front.applyAxisAngle(new THREE.Vector3(0, 1, 0), plot.rotY);
     return { x: plot.x + front.x, y: 0.3, z: plot.z + front.z, yaw: plot.rotY + Math.PI };
+  }
+
+  function getHouseDrivewayPos() {
+    if (!myPlotId) return null;
+    const plot = plots.find((p) => p.id === myPlotId);
+    if (!plot) return null;
+    const drive = new THREE.Vector3(0, 0.2, 13.8);
+    drive.applyAxisAngle(new THREE.Vector3(0, 1, 0), plot.rotY);
+    return { x: plot.x + drive.x, z: plot.z + drive.z, yaw: plot.rotY + Math.PI / 2 };
   }
 
   function getPlotTeleportPos(plotId) {
@@ -215,6 +224,7 @@ export function createPlotManager({ scene, colliders, interactables, windowGlows
     getMyHouse: () => myHouse,
     getHouseState,
     getHouseTeleportPos,
+    getHouseDrivewayPos,
     getPlotTeleportPos,
     isPlayerNearOrInsideHouse: (pos) => {
       if (!myHouse) return false;

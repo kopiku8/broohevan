@@ -16,47 +16,90 @@ export function createPlayerController({ camera, canvas, character, colliders, v
   let sensitivity = 1.0;
 
   let isDragging = false;
+  let activePointers = new Map(); // pointerId -> { x, y }
+  let orbitPointerId = null;
+  let pinchDist = null;
   let dragDist = 0;
   let lastPtrX = 0;
   let lastPtrY = 0;
-  const pointerDownPos = { x: 0, y: 0 };
 
   const targetCamPos = new THREE.Vector3();
   const targetLookAt = new THREE.Vector3();
   const smoothLookAt = new THREE.Vector3(0, 2, 0);
 
-  // Mouse drag-to-orbit & scroll zoom (works cleanly everywhere without annoying pointer-lock traps!)
+  // Mouse/touch drag-to-orbit & scroll/pinch zoom (works cleanly alongside virtual joystick multi-touch)
   let onWorldClick = null;
+
+  function getPinchDistance() {
+    if (activePointers.size < 2) return null;
+    const pts = Array.from(activePointers.values());
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
 
   canvas.addEventListener('pointerdown', (e) => {
     sound.unlock();
-    isDragging = true;
-    dragDist = 0;
-    lastPtrX = e.clientX;
-    lastPtrY = e.clientY;
-    pointerDownPos.x = e.clientX;
-    pointerDownPos.y = e.clientY;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 1) {
+      orbitPointerId = e.pointerId;
+      isDragging = true;
+      dragDist = 0;
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+    } else if (activePointers.size === 2) {
+      pinchDist = getPinchDistance();
+      isDragging = false;
+    }
   });
 
   window.addEventListener('pointermove', (e) => {
-    if (!isDragging) return;
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 2) {
+      const dist = getPinchDistance();
+      if (pinchDist !== null && dist !== null) {
+        const delta = pinchDist - dist;
+        camDist = THREE.MathUtils.clamp(camDist + delta * 0.045, 4.8, 26);
+      }
+      pinchDist = dist;
+      return;
+    }
+
+    if (!isDragging || e.pointerId !== orbitPointerId) return;
     const dx = e.clientX - lastPtrX;
     const dy = e.clientY - lastPtrY;
     dragDist += Math.hypot(dx, dy);
     lastPtrX = e.clientX;
     lastPtrY = e.clientY;
 
-    camYaw -= dx * 0.0055 * sensitivity;
-    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0045 * sensitivity, 0.08, 1.18);
+    const sensMult = e.pointerType === 'touch' ? 1.25 : 1.0;
+    camYaw -= dx * 0.0055 * sensitivity * sensMult;
+    camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0045 * sensitivity * sensMult, 0.08, 1.18);
   });
 
-  window.addEventListener('pointerup', (e) => {
-    if (!isDragging) return;
-    isDragging = false;
-    if (dragDist < 7 && onWorldClick && e.target === canvas) {
-      onWorldClick(e.clientX, e.clientY);
+  function endPointer(e) {
+    if (!activePointers.has(e.pointerId)) return;
+    const wasOrbit = isDragging && e.pointerId === orbitPointerId;
+    activePointers.delete(e.pointerId);
+
+    if (activePointers.size < 2) pinchDist = null;
+    if (activePointers.size === 0) {
+      isDragging = false;
+      orbitPointerId = null;
+      if (wasOrbit && dragDist < 9 && onWorldClick && e.target === canvas) {
+        onWorldClick(e.clientX, e.clientY);
+      }
+    } else if (e.pointerId === orbitPointerId) {
+      const [nextId, nextPt] = activePointers.entries().next().value;
+      orbitPointerId = nextId;
+      lastPtrX = nextPt.x;
+      lastPtrY = nextPt.y;
+      isDragging = true;
     }
-  });
+  }
+
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -73,7 +116,7 @@ export function createPlayerController({ camera, canvas, character, colliders, v
     grounded = true;
     if (newYaw !== null) {
       yaw = newYaw;
-      camYaw = newYaw;
+      camYaw = newYaw + Math.PI;
     }
     character.root.position.copy(pos);
     character.root.rotation.y = yaw;
@@ -128,10 +171,11 @@ export function createPlayerController({ camera, canvas, character, colliders, v
       return;
     }
 
-    // Q / E? No, E is Interact! Let's let keyboard input move relative to camYaw
-    let moveForward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
-    let moveRight = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const hasMove = moveForward !== 0 || moveRight !== 0;
+    // Combine keyboard WASD/Arrows with mobile virtual joystick (analogX: right +, analogY: forward +)
+    let moveForward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0) + (input.analogY || 0);
+    let moveRight = (input.right ? 1 : 0) - (input.left ? 1 : 0) + (input.analogX || 0);
+    const inputMag = Math.min(1, Math.hypot(moveForward, moveRight));
+    const hasMove = inputMag > 0.08;
 
     // Camera-relative forward & right vectors projected on XZ plane
     const camFwdX = -Math.sin(camYaw);
@@ -147,9 +191,9 @@ export function createPlayerController({ camera, canvas, character, colliders, v
       dirZ /= len;
     }
 
-    const running = !!(input.run && hasMove);
+    const running = !!((input.run || input.touchRun) && hasMove);
     const maxSpeed = running ? 11.4 : 6.6;
-    const targetSpeed = hasMove ? maxSpeed : 0;
+    const targetSpeed = hasMove ? maxSpeed * Math.max(0.35, inputMag) : 0;
     currentSpeed += (targetSpeed - currentSpeed) * Math.min(1, dt * 12);
 
     let nx = pos.x + dirX * currentSpeed * dt;
@@ -167,7 +211,7 @@ export function createPlayerController({ camera, canvas, character, colliders, v
 
     // Jumping & Gravity
     const groundY = colliders.getFloorHeight(pos.x, pos.z, pos.y, 0.72);
-    if (input.jump && grounded) {
+    if ((input.jump || input.touchJump) && grounded) {
       velY = 9.4;
       grounded = false;
       sound.playJump();

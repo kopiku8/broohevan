@@ -191,6 +191,10 @@ export function createHUD(rootEl, callbacks) {
           <span>Sound Effects</span>
           <input id="chk-sfx" type="checkbox" checked />
         </div>
+        <div class="toggle-row">
+          <span>Touch Controls (Mobile)</span>
+          <input id="chk-touch-ui" type="checkbox" />
+        </div>
         <div>
           <div class="section-label">Camera Sensitivity</div>
           <input id="slider-sens" class="range-input" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
@@ -514,6 +518,136 @@ export function createHUD(rootEl, callbacks) {
   rootEl.querySelector('#chk-auto-cycle').addEventListener('change', (e) => callbacks.onAutoCycleChange(e.target.checked));
   rootEl.querySelector('#slider-time').addEventListener('input', (e) => callbacks.onTimeSlider(parseFloat(e.target.value)));
   rootEl.querySelector('#chk-sfx').addEventListener('change', (e) => callbacks.onSfxToggle(e.target.checked));
+  const chkTouchUi = rootEl.querySelector('#chk-touch-ui');
+  let touchOverride = null; // null = auto, true/false = manual
+  function isAutoTouchDevice() {
+    return (
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      navigator.maxTouchPoints > 0 ||
+      window.innerWidth <= 900
+    );
+  }
+  function applyTouchMode() {
+    const enabled = touchOverride !== null ? touchOverride : isAutoTouchDevice();
+    document.body.classList.toggle('touch-mode', enabled);
+    chkTouchUi.checked = enabled;
+  }
+  chkTouchUi.addEventListener('change', (e) => {
+    touchOverride = e.target.checked;
+    applyTouchMode();
+    callbacks.onClickSound();
+  });
+  window.addEventListener('resize', () => {
+    if (touchOverride === null) applyTouchMode();
+  });
+  applyTouchMode();
+
+  // Virtual Analog Move Stick (multi-touch safe via pointerId capture)
+  const joyBase = rootEl.querySelector('#touch-joystick');
+  const joyKnob = rootEl.querySelector('#touch-knob');
+  let joyPointerId = null;
+  let joyCenterX = 0;
+  let joyCenterY = 0;
+  const joyMaxRadius = 38;
+
+  function updateJoystickFromPoint(clientX, clientY) {
+    let dx = clientX - joyCenterX;
+    let dy = clientY - joyCenterY;
+    const dist = Math.hypot(dx, dy);
+    if (dist > joyMaxRadius) {
+      dx = (dx / dist) * joyMaxRadius;
+      dy = (dy / dist) * joyMaxRadius;
+    }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const nx = dx / joyMaxRadius;
+    const ny = -dy / joyMaxRadius; // screen up = forward (+1)
+    if (callbacks.onTouchAnalog) callbacks.onTouchAnalog(nx, ny);
+  }
+
+  function resetJoystick() {
+    joyPointerId = null;
+    joyBase.classList.remove('active');
+    joyKnob.style.transform = 'translate(0px, 0px)';
+    if (callbacks.onTouchAnalog) callbacks.onTouchAnalog(0, 0);
+  }
+
+  joyBase.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = joyBase.getBoundingClientRect();
+    joyCenterX = rect.left + rect.width / 2;
+    joyCenterY = rect.top + rect.height / 2;
+    joyPointerId = e.pointerId;
+    joyBase.classList.add('active');
+    try { joyBase.setPointerCapture(e.pointerId); } catch {}
+    updateJoystickFromPoint(e.clientX, e.clientY);
+  });
+
+  joyBase.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    updateJoystickFromPoint(e.clientX, e.clientY);
+  });
+
+  function endJoy(e) {
+    if (e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resetJoystick();
+  }
+  joyBase.addEventListener('pointerup', endJoy);
+  joyBase.addEventListener('pointercancel', endJoy);
+
+  // Right-thumb touch action buttons
+  const btnTouchJump = rootEl.querySelector('#btn-touch-jump');
+  const btnTouchRun = rootEl.querySelector('#btn-touch-run');
+  const btnTouchInteract = rootEl.querySelector('#btn-touch-interact');
+  const btnTouchBrake = rootEl.querySelector('#btn-touch-brake');
+  const btnTouchExit = rootEl.querySelector('#btn-touch-exit');
+  let touchRunActive = false;
+
+  const bindHold = (btn, cb) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      btn.classList.add('pressed');
+      cb(true);
+    });
+    const release = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      btn.classList.remove('pressed');
+      cb(false);
+    };
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('pointerleave', release);
+  };
+
+  bindHold(btnTouchJump, (down) => callbacks.onTouchJump && callbacks.onTouchJump(down));
+  bindHold(btnTouchBrake, (down) => callbacks.onTouchBrake && callbacks.onTouchBrake(down));
+
+  btnTouchRun.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    touchRunActive = !touchRunActive;
+    btnTouchRun.classList.toggle('active', touchRunActive);
+    if (callbacks.onTouchRun) callbacks.onTouchRun(touchRunActive);
+  });
+
+  btnTouchInteract.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    callbacks.onInteract();
+  });
+
+  btnTouchExit.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    callbacks.onToggleEnterVehicle();
+  });
+
   rootEl.querySelector('#slider-sens').addEventListener('input', (e) => callbacks.onSensitivityChange(parseFloat(e.target.value)));
   rootEl.querySelector('#btn-reset-pos').addEventListener('click', () => {
     callbacks.onTeleport(0, 0.2, 13.5, Math.PI, 'Town Square');
@@ -637,9 +771,13 @@ export function createHUD(rootEl, callbacks) {
   function updateVehicleUI(vState) {
     const ctrl = rootEl.querySelector('#active-vehicle-controls');
     const drivingHud = rootEl.querySelector('#driving-hud');
+    const footActions = rootEl.querySelector('#touch-actions-foot');
+    const driveActions = rootEl.querySelector('#touch-actions-drive');
     if (!vState) {
       ctrl.style.display = 'none';
       drivingHud.classList.remove('visible');
+      footActions.style.display = 'flex';
+      driveActions.style.display = 'none';
       return;
     }
     ctrl.style.display = 'flex';
@@ -647,6 +785,8 @@ export function createHUD(rootEl, callbacks) {
     rootEl.querySelector('#btn-veh-lights span').textContent = vState.headlightsOn ? 'Lights Off' : 'Headlights';
     rootEl.querySelector('#btn-drive-lights').classList.toggle('btn-primary', vState.headlightsOn);
     drivingHud.classList.toggle('visible', vState.isDriving);
+    footActions.style.display = vState.isDriving ? 'none' : 'flex';
+    driveActions.style.display = vState.isDriving ? 'flex' : 'none';
     rootEl.querySelector('#speed-num').textContent = String(vState.speedKmh);
   }
 
@@ -779,8 +919,10 @@ export function createHUD(rootEl, callbacks) {
       if (label) {
         el.textContent = label;
         el.classList.add('visible');
+        btnTouchInteract.classList.add('available');
       } else {
         el.classList.remove('visible');
+        btnTouchInteract.classList.remove('available');
       }
     },
     setHouseQuickbarVisible(show) {
