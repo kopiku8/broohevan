@@ -1,0 +1,28 @@
+{
+  "name": "broohevan",
+  "version": "1.0.0",
+  "description": "game pertama saya",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host"
+  },
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kopiku8/broohevan.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/kopiku8/broohevan/issues"
+  },
+  "homepage": "https://github.com/kopiku8/broohevan#readme",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.6"
+  }
+}
