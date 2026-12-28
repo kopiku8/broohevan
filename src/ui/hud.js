@@ -195,6 +195,14 @@ export function createHUD(rootEl, callbacks) {
           <span>Touch Controls (Mobile)</span>
           <input id="chk-touch-ui" type="checkbox" />
         </div>
+        <div class="toggle-row">
+          <span>Graphics Quality</span>
+          <select id="sel-quality" class="quality-select" aria-label="Graphics quality">
+            <option value="low">Low (Fast CPU)</option>
+            <option value="balanced" selected>Balanced</option>
+            <option value="high">High</option>
+          </select>
+        </div>
         <div>
           <div class="section-label">Camera Sensitivity</div>
           <input id="slider-sens" class="range-input" type="range" min="0.4" max="2.0" step="0.1" value="1.0" />
@@ -271,6 +279,41 @@ export function createHUD(rootEl, callbacks) {
             <span>${it.label}</span>
           </button>
         `).join('')}
+      </div>
+
+      <!-- Mobile Touch Controls (Joystick + Action Buttons) -->
+      <div id="touch-controls" class="touch-controls" aria-label="Mobile touch controls">
+        <div id="touch-joystick" class="touch-joystick glass" role="application" aria-label="Move joystick">
+          <span class="joy-tick joy-up"></span>
+          <span class="joy-tick joy-down"></span>
+          <span class="joy-tick joy-left"></span>
+          <span class="joy-tick joy-right"></span>
+          <div id="touch-knob" class="touch-knob"></div>
+        </div>
+
+        <div id="touch-actions-foot" class="touch-actions">
+          <div class="touch-actions-row">
+            <button id="btn-touch-interact" class="touch-btn touch-btn-sm glass touch-btn-interact" type="button" aria-label="Interact">
+              <span class="touch-btn-label">Use</span>
+            </button>
+            <button id="btn-touch-run" class="touch-btn touch-btn-sm glass" type="button" aria-label="Toggle run">
+              <span class="touch-btn-label">Run</span>
+            </button>
+          </div>
+          <button id="btn-touch-jump" class="touch-btn touch-btn-lg glass" type="button" aria-label="Jump">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m6 11 6-6 6 6"/></svg>
+            <span class="touch-btn-label">Jump</span>
+          </button>
+        </div>
+
+        <div id="touch-actions-drive" class="touch-actions" style="display:none;">
+          <button id="btn-touch-exit" class="touch-btn touch-btn-sm glass touch-btn-danger" type="button" aria-label="Exit vehicle">
+            <span class="touch-btn-label">Exit</span>
+          </button>
+          <button id="btn-touch-brake" class="touch-btn touch-btn-lg glass touch-btn-warn" type="button" aria-label="Brake">
+            <span class="touch-btn-label">Brake</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -535,6 +578,11 @@ export function createHUD(rootEl, callbacks) {
   chkTouchUi.addEventListener('change', (e) => {
     touchOverride = e.target.checked;
     applyTouchMode();
+    callbacks.onClickSound();
+  });
+  const selQuality = rootEl.querySelector('#sel-quality');
+  selQuality.addEventListener('change', (e) => {
+    if (callbacks.onQualityChange) callbacks.onQualityChange(e.target.value);
     callbacks.onClickSound();
   });
   window.addEventListener('resize', () => {
@@ -941,6 +989,10 @@ export function createHUD(rootEl, callbacks) {
     updateVehicleUI,
     updateEquippedUI,
     updateTimeUI,
+    setQualityDisplay(q) {
+      selQuality.value = q;
+      document.body.classList.toggle('perf-low', q === 'low');
+    },
     drawMinimap,
     toast,
   };

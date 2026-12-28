@@ -38,15 +38,52 @@ function saveProfile(p) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch {}
 }
 
+// --- Graphics Quality Auto-Detection (Low / Balanced / High) ---
+const QUALITY_KEY = 'broohevan_quality_v1';
+function detectDefaultQuality() {
+  try {
+    const saved = localStorage.getItem(QUALITY_KEY);
+    if (saved === 'low' || saved === 'balanced' || saved === 'high') return saved;
+  } catch {}
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = navigator.deviceMemory || 4;
+  const isTouch = window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+  if (cores <= 4 || mem <= 4 || isTouch) return 'low';
+  return 'balanced';
+}
+let currentQuality = detectDefaultQuality();
+
 // --- Scene & Renderer ---
 const canvas = document.getElementById('game-canvas');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: currentQuality !== 'low',
+  powerPreference: 'default',
+});
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
+
+function applyRendererQuality(q) {
+  currentQuality = q;
+  try { localStorage.setItem(QUALITY_KEY, q); } catch {}
+  const rawDpr = window.devicePixelRatio || 1;
+  if (q === 'low') {
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
+  } else if (q === 'balanced') {
+    renderer.setPixelRatio(Math.min(rawDpr, 1.25));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.needsUpdate = true;
+  } else {
+    renderer.setPixelRatio(Math.min(rawDpr, 1.75));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.needsUpdate = true;
+  }
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+applyRendererQuality(currentQuality);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.25, 380);
@@ -120,7 +157,8 @@ function setKeyState(code, down) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (hud && hud.isTyping()) return;
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (hud && hud.isTyping())) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
     e.preventDefault();
   }
@@ -146,7 +184,7 @@ window.addEventListener('keyup', (e) => {
   setKeyState(e.code, false);
 });
 
-// --- Raycasting for direct clicks on plots/doors/vault/vehicles ---
+// --- Raycasting for direct clicks on plots/doors/vault/vehicles (only checks interactables!) ---
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
@@ -155,7 +193,14 @@ controller.setOnWorldClick((clientX, clientY) => {
   ndc.x = (clientX / window.innerWidth) * 2 - 1;
   ndc.y = -(clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(scene.children, true);
+  const targets = [];
+  for (let i = 0; i < interactables.items.length; i++) {
+    const ms = interactables.items[i].meshes;
+    if (ms) {
+      for (let j = 0; j < ms.length; j++) targets.push(ms[j]);
+    }
+  }
+  const hits = raycaster.intersectObjects(targets, true);
   for (let i = 0; i < Math.min(hits.length, 6); i++) {
     let obj = hits[i].object;
     while (obj) {
@@ -466,13 +511,20 @@ hud = createHUD(document.getElementById('ui-root'), {
   onTouchRun: (active) => {
     input.touchRun = active;
   },
+  onQualityChange: (q) => {
+    applyRendererQuality(q);
+    hud.setQualityDisplay(q);
+    hud.toast(`Graphics: ${q.charAt(0).toUpperCase() + q.slice(1)}`);
+  },
 });
 
 // Sync initial HUD state
 hud.updateProfileDisplay(profile);
 hud.updateHouseUI(null, plotManager.plots);
 hud.updateVehicleUI(null);
+hud.setQualityDisplay(currentQuality);
 applyDayNightState(0.48);
+renderer.shadowMap.needsUpdate = true;
 
 // Handle responsive viewport resize
 window.addEventListener('resize', () => {
@@ -485,6 +537,8 @@ window.addEventListener('resize', () => {
 let lastTime = performance.now();
 let elapsed = 0;
 let hudTick = 0;
+let shadowTick = 0;
+let lastMapKey = '';
 
 function animate(now) {
   requestAnimationFrame(animate);
@@ -504,9 +558,20 @@ function animate(now) {
   vehicleSystem.update(dt, input);
   controller.update(dt, elapsed, input, !gameStarted);
 
-  // Throttled HUD updates (~12 fps) for super crisp performance
+  // Refresh shadow map periodically when enabled (instead of every single frame)
+  if (renderer.shadowMap.enabled) {
+    shadowTick += dt;
+    const interval = currentQuality === 'high' ? 0.16 : 0.4;
+    if (shadowTick >= interval) {
+      shadowTick = 0;
+      renderer.shadowMap.needsUpdate = true;
+    }
+  }
+
+  // Throttled HUD updates (even lighter on Low quality)
   hudTick += dt;
-  if (gameStarted && hudTick >= 0.08) {
+  const hudInterval = currentQuality === 'low' ? 0.18 : 0.09;
+  if (gameStarted && hudTick >= hudInterval) {
     hudTick = 0;
     hud.setLocationText(detectLocation(controller.pos));
     hud.setHouseQuickbarVisible(plotManager.isPlayerNearOrInsideHouse(controller.pos));
@@ -525,14 +590,19 @@ function animate(now) {
       }
     }
 
-    hud.drawMinimap(
-      controller.pos,
-      controller.getYaw(),
-      plotManager.plots,
-      plotManager.getHouseState()?.plotId || null,
-      vState,
-      isNight
-    );
+    const ownedId = plotManager.getHouseState()?.plotId || 0;
+    const mapKey = `${Math.round(controller.pos.x)}_${Math.round(controller.pos.z)}_${Math.round(controller.getYaw() * 8)}_${ownedId}_${isNight ? 1 : 0}_${vState ? Math.round(vState.position.x) + '_' + Math.round(vState.position.z) : 'n'}`;
+    if (mapKey !== lastMapKey) {
+      lastMapKey = mapKey;
+      hud.drawMinimap(
+        controller.pos,
+        controller.getYaw(),
+        plotManager.plots,
+        ownedId || null,
+        vState,
+        isNight
+      );
+    }
   }
 
   renderer.render(scene, camera);

@@ -93,6 +93,37 @@ input[type="text"] {
   box-shadow: var(--glass-shadow);
 }
 
+/* Low-end CPU mode: disable heavy CSS backdrop-filter blur over live WebGL canvas */
+body.perf-low .glass,
+body.perf-low .glass-strong {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+body.perf-low.theme-night .glass,
+body.perf-low.theme-night .glass-strong {
+  background: rgba(15, 23, 42, 0.92);
+}
+
+.quality-select {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+}
+
+body.theme-night .quality-select {
+  background: rgba(30, 41, 59, 0.9);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #f8fafc;
+}
+
 /* --- Welcome Landing Overlay --- */
 .welcome-overlay {
   position: fixed;

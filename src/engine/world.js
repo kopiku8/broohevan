@@ -72,12 +72,10 @@ export function createWorld(scene, colliders) {
   scene.add(stars);
 
   // --- Fluffy Low-Poly Clouds ---
-  const cloudMat = new THREE.MeshStandardMaterial({
+  const cloudMat = new THREE.MeshLambertMaterial({
     color: '#ffffff',
     emissive: '#e6f2ff',
     emissiveIntensity: 0.42,
-    roughness: 0.95,
-    metalness: 0.0,
     flatShading: true,
   });
   for (let i = 0; i < 16; i++) {
@@ -105,7 +103,7 @@ export function createWorld(scene, colliders) {
   const sunLight = new THREE.DirectionalLight('#fff6e0', 1.65);
   sunLight.position.set(55, 88, 42);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.mapSize.set(1024, 1024);
   sunLight.shadow.camera.near = 10;
   sunLight.shadow.camera.far = 260;
   const sBound = 105;
@@ -282,7 +280,7 @@ export function createWorld(scene, colliders) {
     [-26, -61], [26, -61], [-26, 61], [26, 61],
   ];
   lampPositions.forEach(([x, z], idx) => {
-    const withPointLight = idx < 12; // cap point lights for silky 60 FPS
+    const withPointLight = idx < 4; // 4 Town Square corner lights keeps shaders fast on low-end CPUs
     addStreetLamp(scene, colliders, x, 0.12, z, lampBulbs, withPointLight ? lampLights : null);
   });
 
@@ -302,8 +300,8 @@ export function createWorld(scene, colliders) {
   });
 
   // Rolling hills in the distance for scenic horizon
-  const hillMatA = new THREE.MeshStandardMaterial({ color: '#63b859', roughness: 0.95, flatShading: true });
-  const hillMatB = new THREE.MeshStandardMaterial({ color: '#52a34d', roughness: 0.95, flatShading: true });
+  const hillMatA = new THREE.MeshLambertMaterial({ color: '#63b859', flatShading: true });
+  const hillMatB = new THREE.MeshLambertMaterial({ color: '#52a34d', flatShading: true });
   const hillConfigs = [
     [-130, -110, 46, 20], [-60, -135, 52, 24], [35, -138, 60, 26], [125, -115, 50, 22],
     [142, -25, 42, 18], [140, 65, 50, 20], [115, 130, 48, 22], [20, 140, 58, 24],
@@ -395,6 +393,7 @@ export function createWorld(scene, colliders) {
     sunLight.intensity = THREE.MathUtils.lerp(0.0, 1.7, dayFactor) + sunsetFactor * 0.45;
     sunLight.color.set('#fff6e0').lerp(new THREE.Color('#ffad66'), sunsetFactor * 0.85);
     moonLight.intensity = nightFactor * 0.48;
+    moonLight.visible = nightFactor > 0.05;
     hemiLight.intensity = THREE.MathUtils.lerp(0.32, 0.96, dayFactor);
     hemiLight.color.set('#64748b').lerp(new THREE.Color('#d6eeff'), dayFactor);
 
@@ -408,7 +407,8 @@ export function createWorld(scene, colliders) {
       bulb.material.color.set(lampOn ? '#fff7cc' : '#e2e8f0');
     }
     for (const l of lampLights) {
-      l.intensity = lampIntensity * 12;
+      l.visible = lampOn;
+      l.intensity = lampIntensity * 14;
     }
     for (const wm of windowGlows) {
       wm.emissiveIntensity = (wm.userData?.baseEmissive || 0.05) + lampIntensity * (wm.userData?.nightBoost ?? 0.65);
@@ -451,39 +451,48 @@ export function createWorld(scene, colliders) {
   };
 }
 
+const sharedTreeTrunkMat = new THREE.MeshLambertMaterial({ color: '#7c5338' });
+const sharedPineMat = new THREE.MeshLambertMaterial({ color: '#2f855a', flatShading: true });
+const sharedLeafMats = [
+  new THREE.MeshLambertMaterial({ color: '#3da35d', flatShading: true }),
+  new THREE.MeshLambertMaterial({ color: '#4cb866', flatShading: true }),
+  new THREE.MeshLambertMaterial({ color: '#2f9152', flatShading: true }),
+];
+const sharedFlowerStemMat = new THREE.MeshLambertMaterial({ color: '#22c55e' });
+const sharedFlowerBushGeo = new THREE.SphereGeometry(0.28, 5, 4);
+const sharedFlowerPetalGeo = new THREE.SphereGeometry(0.16, 5, 4);
+const sharedFlowerPetalMats = ['#f43f5e', '#fbbf24', '#a855f7', '#fb7185', '#fef08a', '#38bdf8'].map(
+  (c) => new THREE.MeshLambertMaterial({ color: c })
+);
+
 function addStylizedTree(scene, colliders, x, y, z, scale = 1, kind = 'round') {
   const g = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#7c5338', roughness: 0.9 });
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.4 * scale, 2.4 * scale, 7), trunkMat);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.4 * scale, 2.4 * scale, 6), sharedTreeTrunkMat);
   trunk.position.y = 1.2 * scale;
   trunk.castShadow = true;
   trunk.receiveShadow = true;
   g.add(trunk);
 
   if (kind === 'pine') {
-    const leafMat = new THREE.MeshStandardMaterial({ color: '#2f855a', roughness: 0.85, flatShading: true });
     for (let i = 0; i < 3; i++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry((1.85 - i * 0.42) * scale, 2.4 * scale, 7), leafMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry((1.85 - i * 0.42) * scale, 2.4 * scale, 6), sharedPineMat);
       cone.position.y = (2.7 + i * 1.3) * scale;
       cone.castShadow = true;
       g.add(cone);
     }
   } else {
-    const colors = ['#3da35d', '#4cb866', '#2f9152'];
-    const cMat = new THREE.MeshStandardMaterial({ color: colors[Math.abs(Math.floor(x + z)) % colors.length], roughness: 0.85, flatShading: true });
-    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75 * scale, 1), cMat);
+    const cMat = sharedLeafMats[Math.abs(Math.floor(x + z)) % sharedLeafMats.length];
+    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(1.75 * scale, 0), cMat);
     main.position.y = 3.2 * scale;
     main.castShadow = true;
     g.add(main);
 
-    const side1 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15 * scale, 1), cMat);
+    const side1 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15 * scale, 0), cMat);
     side1.position.set(0.95 * scale, 2.85 * scale, 0.55 * scale);
-    side1.castShadow = true;
     g.add(side1);
 
-    const side2 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05 * scale, 1), cMat);
+    const side2 = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05 * scale, 0), cMat);
     side2.position.set(-0.85 * scale, 3.0 * scale, -0.5 * scale);
-    side2.castShadow = true;
     g.add(side2);
   }
 
@@ -493,17 +502,15 @@ function addStylizedTree(scene, colliders, x, y, z, scale = 1, kind = 'round') {
 }
 
 function addFlowerBed(scene, x, y, z) {
-  const colors = ['#f43f5e', '#fbbf24', '#a855f7', '#fb7185', '#fef08a', '#38bdf8'];
-  const stemMat = new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.9 });
   for (let i = 0; i < 6; i++) {
     const fx = x + (i % 3 - 1) * 0.8 + (Math.random() - 0.5) * 0.25;
     const fz = z + (Math.floor(i / 3) - 0.5) * 0.8 + (Math.random() - 0.5) * 0.25;
-    const bush = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), stemMat);
+    const bush = new THREE.Mesh(sharedFlowerBushGeo, sharedFlowerStemMat);
     bush.position.set(fx, y + 0.14, fz);
     scene.add(bush);
     const petal = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 6, 5),
-      new THREE.MeshStandardMaterial({ color: colors[(i + Math.floor(Math.abs(x + z))) % colors.length], roughness: 0.7 })
+      sharedFlowerPetalGeo,
+      sharedFlowerPetalMats[(i + Math.floor(Math.abs(x + z))) % sharedFlowerPetalMats.length]
     );
     petal.position.set(fx, y + 0.36, fz);
     scene.add(petal);
